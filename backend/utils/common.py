@@ -3,10 +3,10 @@ from datetime import datetime, timezone
 
 
 # Generate unique id
-def uuid() -> str:
+def _uuid() -> str:
     return str(uuid4())
 
 
 # Current UTC datetime
-def now() -> datetime:
+def _now() -> datetime:
     return datetime.now(timezone.utc)
