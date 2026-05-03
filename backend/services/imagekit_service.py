@@ -9,7 +9,7 @@ def upload_file(
     file_bytes: bytes, filename: str, folder: str, content_type: str = "image/jpeg"
 ) -> str:
     result = imagekit.files.upload(
-        file=(file_bytes, filename, content_type),
+        file=file_bytes,
         file_name=filename,
         folder=folder,
         is_private_file=False,
