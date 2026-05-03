@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import List
 from sqlmodel import Field, SQLModel, Relationship
 from utils.common import _uuid, _now
-from image import Image
+from models.image import Image
 
 
 # SQL Schema Image
