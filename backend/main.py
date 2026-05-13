@@ -1,14 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from core.database import create_table
 from fastapi.middleware.cors import CORSMiddleware
 from routes.image_route import router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    create_table()
     yield
 
 
