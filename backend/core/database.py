@@ -6,13 +6,7 @@ from core.config import DATABASE_URL
 engine = create_engine(
     DATABASE_URL,
     echo=False,  # Set True to log SQL queries
-    connect_args={"check_same_thread": False},  # Needed for SQLite multithreading
 )
-
-
-# Create all database tables from SQLModel models
-def create_table():
-    SQLModel.metadata.create_all(engine)
 
 
 # FastAPI database session dependency
