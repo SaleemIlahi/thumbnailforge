@@ -1,7 +1,11 @@
 from datetime import datetime
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
 from utils.common import _uuid, _now
+
+# ONLY for type hints
+if TYPE_CHECKING:
+    from models.job import Job
 
 
 # SQL Schema Image

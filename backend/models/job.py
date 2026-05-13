@@ -1,8 +1,11 @@
 from datetime import datetime
-from typing import List
+from typing import List, TYPE_CHECKING
 from sqlmodel import Field, SQLModel, Relationship
 from utils.common import _uuid, _now
-from models.image import Image
+
+# ONLY for type hints
+if TYPE_CHECKING:
+    from models.image import Image
 
 
 # SQL Schema Image
@@ -14,4 +17,4 @@ class Job(SQLModel, table=True):
     status: str = Field(default="pending")
     created_at: datetime = Field(default_factory=_now)
 
-    images: List[Image] = Relationship(back_populates="job")
+    images: List["Image"] = Relationship(back_populates="job")
