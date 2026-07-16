@@ -11,6 +11,10 @@ from sqlmodel import SQLModel
 # IMPORT ALL MODELS
 from models.job import Job
 from models.image import Image
+from models.user import User
+from models.usage import Usage
+from models.plan import Plan
+from models.subscription import Subscription
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
