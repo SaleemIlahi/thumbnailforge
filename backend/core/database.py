@@ -1,10 +1,10 @@
 from sqlmodel import SQLModel, create_engine, Session
-from core.config import DATABASE_URL
+from core.config import SUPERBASE_DATABASE_URL
 
 # Create SQL MODEL engine
 # Engine manages the database connection
 engine = create_engine(
-    DATABASE_URL,
+    SUPERBASE_DATABASE_URL,
     echo=False,  # Set True to log SQL queries
 )
 
