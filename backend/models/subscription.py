@@ -23,6 +23,7 @@ class Subscription(SQLModel, table=True):
     user_id: str = Field(foreign_key="user.id", index=True)
     plan_id: str = Field(foreign_key="plan.id", index=True)
     status: SubscriptionStatus = Field(default=SubscriptionStatus.ACTIVE, index=True)
+    remaining_credits: int = Field(default=0)
     current_period_start: datetime = Field(default_factory=_now)
     current_period_end: datetime = Field(
         default_factory=lambda: _now() + timedelta(days=30)
