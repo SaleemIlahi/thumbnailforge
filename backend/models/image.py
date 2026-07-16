@@ -20,7 +20,7 @@ class ImageStatus(str, Enum):
 # SQL Schema Image
 class Image(SQLModel, table=True):
     id: str = Field(default_factory=_uuid, primary_key=True)
-    user_id: str = Field(foreign_key="users.id", index=True)
+    user_id: str = Field(foreign_key="user.id", index=True)
     job_id: str = Field(foreign_key="job.id", index=True)
     style_name: str = Field(default="")
     image_url: Optional[str] = Field(default="")
