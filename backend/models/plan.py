@@ -16,13 +16,21 @@ class PlanType(str, Enum):
     ULTRA = "ultra"
 
 
+class CreditInterval(str, Enum):
+    DAILY = "daily"
+    MONTHLY = "monthly"
+    YEARLY = "yearly"
+
+
 # SQL Schema Plans
 class Plan(SQLModel, table=True):
     id: str = Field(default_factory=_uuid, primary_key=True)
     name: str = Field(default="")
     price: float = Field(default=0.0)
     plan_type: PlanType = Field(default=PlanType.FREE)
-    total_credits: int = Field(default=10)
+    description: str = Field(default="")
+    total_credits: int = Field(default=2)
+    credit_interval: CreditInterval = Field(default=CreditInterval.MONTHLY)
     created_at: datetime = Field(default_factory=_now)
     updated_at: datetime = Field(
         default_factory=_now, sa_column_kwargs={"onupdate": _now}
