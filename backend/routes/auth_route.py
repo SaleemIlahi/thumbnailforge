@@ -5,15 +5,14 @@ from schemas.common import ApiSuccessResponse, ApiErrorResponse
 from schemas.auth_type import AuthResponse, AuthRequest, LogoutResponse
 from sqlmodel import Session, select, update
 from core.database import get_session
-from models.user import User
+from models.user import User, Role, Permission
 from models.subscription import Subscription
 from models.plan import Plan
-from utils.jwt import create_access_token, create_refresh_token
+from utils.jwt import create_access_token, create_refresh_token, verify_token
 import traceback
-from models.user import Role, Permission
-from utils.jwt import verify_token
 from fastapi.responses import JSONResponse
 from fastapi.encoders import jsonable_encoder
+from sqlalchemy import func
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
@@ -41,6 +40,29 @@ async def google_login(
             existing_user.profile_url = user.picture
             existing_user.refresh_token = refresh_token.refresh_token
             user_data = existing_user
+
+            checkSubscription = session.exec(
+                select(Subscription)
+                .where(Subscription.user_id == existing_user.id)
+                .where(
+                    func.year(Subscription.current_period_end) == func.year(func.now()),
+                    func.month(Subscription.current_period_end)
+                    == func.month(func.now()),
+                )
+            ).first()
+
+            if not checkSubscription:
+                free_plan = session.exec(
+                    select(Plan).where(Plan.plan_type == "free")
+                ).first()
+                if free_plan:
+                    subscription = Subscription(
+                        user_id=existing_user.id,
+                        plan_id=free_plan.id,
+                        remaining_credits=free_plan.total_credits,
+                        status="active",
+                    )
+                    session.add(subscription)
         else:
             user_data = User(
                 username=user.name,
@@ -51,6 +73,18 @@ async def google_login(
             )
 
             session.add(user_data)
+
+            free_plan = session.exec(
+                select(Plan).where(Plan.plan_type == "free")
+            ).first()
+            if free_plan:
+                subscription = Subscription(
+                    user_id=user_data.id,
+                    plan_id=free_plan.id,
+                    remaining_credits=free_plan.total_credits,
+                    status="active",
+                )
+                session.add(subscription)
         session.commit()
 
         session.refresh(user_data)

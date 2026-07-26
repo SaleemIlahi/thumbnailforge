@@ -1,56 +1,55 @@
 import logging
 import asyncio
 import json
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Depends, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlmodel import Session, select
+from sqlalchemy import func
 
 from core.database import get_session
 from models.job import Job
-from models.image import Image
+from models.image import Image, ImageStatus
+from models.subscription import Subscription, SubscriptionStatus
+from schemas.image_type import (
+    ImageResponseById,
+    CreateJobRequest,
+    CreateJobResponse,
+    ImageResponse,
+    JobResponse,
+)
+from models.user import User, Role
+from models.usage import Usage
+from utils.jwt import verify_token
+from schemas.common import ApiErrorResponse, ApiSuccessResponse
 
 from services.generator import process_job, STYLE_ORDER
 from services.imagekit_service import upload_file, get_variants
+
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api")
 
 
-class CreateJobRequest(BaseModel):
-    prompt: str
-    num_images: int
-    headshot_url: str
-
-
-class CreateJobResponse(BaseModel):
-    status: int
-    job_id: str
-
-
-class ImageResponse(BaseModel):
-    id: str
-    image_status: str
-    style_name: str
-    image_url: str
-    url: str | None = None
-    error_message: str | None = None
-    variants: dict | None = None
-
-
-class JobResponse(BaseModel):
-    status: int
-    id: str
-    prompt: str
-    num_images: int
-    headshot_url: str
-    job_status: str
-    images: list[ImageResponse]
-
-
 @router.post("/upload-headshot")
-async def upload_headshot(file: UploadFile = File(...)):
+async def upload_headshot(
+    file: UploadFile = File(...), current_user: User = Depends(verify_token(Role.USER))
+):
+    if not current_user.get("access_token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not authenticated",
+        )
+
+    if not current_user.get("access_token").get("sub") or not current_user.get(
+        "access_token"
+    ).get("jti"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
     content = await file.read()
     url = upload_file(
         file_bytes=content,
@@ -64,8 +63,24 @@ async def upload_headshot(file: UploadFile = File(...)):
 
 @router.post("/jobs", response_model=CreateJobResponse)
 async def create_job(
-    request: CreateJobRequest, session: Session = Depends(get_session)
+    request: CreateJobRequest,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(verify_token(Role.USER)),
 ):
+    if not current_user.get("access_token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not authenticated",
+        )
+
+    if not current_user.get("access_token").get("sub") or not current_user.get(
+        "access_token"
+    ).get("jti"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     if request.num_images < 1 and request.num_images > 3:
         raise HTTPException(status_code=400, detail="Variant must between 1 to 3")
 
@@ -82,6 +97,39 @@ async def create_job(
         image = Image(job_id=job.id, style_name=style)
         session.add(image)
 
+    subscription = session.exec(
+        select(Subscription)
+        .where(Subscription.user_id == current_user.id)
+        .where(
+            func.year(Subscription.current_period_end) == func.year(func.now()),
+            func.month(Subscription.current_period_end) == func.month(func.now()),
+        )
+    ).first()
+
+    if not subscription:
+        raise HTTPException(status_code=400, detail="Subscription not found")
+
+    if (
+        subscription.status == SubscriptionStatus.EXPIRED
+        or subscription.status == SubscriptionStatus.CANCELLED
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Subscription {subscription.status} please renew your subscription",
+        )
+
+    if subscription.remaining_credits < 1:
+        raise HTTPException(status_code=400, detail="Insufficient credits")
+
+    subscription.remaining_credits -= 1
+    session.add(subscription)
+
+    usage = Usage(
+        user_id=current_user.id,
+        credits_used=1,
+    )
+    session.add(usage)
+
     session.commit()
 
     asyncio.create_task(process_job(job.id))
@@ -90,7 +138,25 @@ async def create_job(
 
 
 @router.get("/job/{job_id}", response_model=JobResponse)
-def get_job(job_id=str, session: Session = Depends(get_session)):
+def get_job(
+    job_id=str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(verify_token(Role.USER)),
+):
+    if not current_user.get("access_token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not authenticated",
+        )
+
+    if not current_user.get("access_token").get("sub") or not current_user.get(
+        "access_token"
+    ).get("jti"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     job = session.get(Job, job_id)
 
     if not job:
@@ -122,7 +188,23 @@ def get_job(job_id=str, session: Session = Depends(get_session)):
 
 
 @router.get("/job/{job_id}/stream")
-async def stream_jobs(job_id: str):
+async def stream_jobs(
+    job_id: str, current_user: User = Depends(verify_token(Role.USER))
+):
+    if not current_user.get("access_token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="User not authenticated",
+        )
+
+    if not current_user.get("access_token").get("sub") or not current_user.get(
+        "access_token"
+    ).get("jti"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="User not found",
+        )
+
     async def event_generator():
         from core.database import engine
 
@@ -180,3 +262,48 @@ async def stream_jobs(job_id: str):
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get(
+    "/job/imageby_userid/{user_id}",
+    response_model=ApiSuccessResponse[ImageResponseById] | ApiErrorResponse,
+)
+async def get_image_by_userid(
+    user_id: str,
+    session: Session = Depends(get_session),
+    current_user: User = Depends(verify_token(Role.USER)),
+):
+    try:
+        if not current_user.get("access_token"):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not authenticated",
+            )
+
+        if not current_user.get("access_token").get("sub") or not current_user.get(
+            "access_token"
+        ).get("jti"):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="User not found",
+            )
+
+        image = session.exec(
+            select(Image).where(
+                Image.user_id == user_id, Image.status == ImageStatus.COMPLETED
+            )
+        ).all()
+        if not image:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No image found",
+            )
+
+        return ApiSuccessResponse(
+            data=image, message="Image fetched successfully", status_code=200
+        )
+
+    except Exception as e:
+        return ApiErrorResponse(
+            message="Failed to get image by user id", error=str(e), status_code=500
+        )
